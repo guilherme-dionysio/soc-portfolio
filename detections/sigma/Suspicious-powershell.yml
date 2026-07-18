@@ -1,0 +1,49 @@
+title: Suspicious PowerShell Execution
+id: 8a1d3f7c-2b5e-4c9a-b6d4-7e2f0c1a3b5d
+status: stable
+description: Detects PowerShell execution with flags commonly used to bypass security controls, download payloads, or execute encoded commands.
+references:
+    - https://attack.mitre.org/techniques/T1059/001/
+    - https://docs.microsoft.com/en-us/powershell/
+author: Guilherme Dionysio
+date: 2025-10-20
+modified: 2026-03-09
+tags:
+    - attack.execution
+    - attack.t1059.001
+    - attack.defense_evasion
+    - attack.t1027
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_img:
+        Image|endswith:
+            - '\powershell.exe'
+            - '\pwsh.exe'
+    selection_flags:
+        CommandLine|contains:
+            - '-EncodedCommand'
+            - '-enc '
+            - '-ExecutionPolicy Bypass'
+            - '-ep bypass'
+            - '-WindowStyle Hidden'
+            - '-w hidden'
+            - 'IEX'
+            - 'Invoke-Expression'
+            - 'DownloadString'
+            - 'DownloadFile'
+            - '-nop'
+            - '-NonInteractive'
+    condition: selection_img and selection_flags
+falsepositives:
+    - Administrative scripts using encoded commands for legitimate purposes
+    - Software installers using PowerShell with bypass flags
+    - Monitoring or deployment tools
+level: high
+fields:
+    - Image
+    - CommandLine
+    - ParentImage
+    - User
+    - ComputerName

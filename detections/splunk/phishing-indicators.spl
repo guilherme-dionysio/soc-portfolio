@@ -1,0 +1,29 @@
+```
+Detection: High-Volume Inbound from Newly Observed / Anomalous Senders
+Log source: Email gateway (SEG) logs with a sender-reputation lookup table
+
+Note: requires a `local_sender_reputation_table` lookup (sender, first_seen_date,
+overall_trust_score) populated from historical email metadata. Without it,
+swap the lookup line for a simpler `eval is_new_sender=1` placeholder and
+note in the README that reputation tracking is a future improvement.
+```
+
+index=email direction=inbound
+| lookup local_sender_reputation_table sender AS sender OUTPUT first_seen_date, overall_trust_score
+| eval is_new_sender=if(isnull(first_seen_date) OR first_seen_date > relative_time(now(), "-7d"), 1, 0)
+| stats
+    count as TotalEmails,
+    dc(recipient) as DistinctRecipients,
+    values(subject) as SampleSubjects,
+    values(attachment_name) as AttachedFiles
+    by sender, is_new_sender
+| where DistinctRecipients >= 15 AND is_new_sender=1
+| sort - DistinctRecipients
+
+# --- Post-click execution pivot (EDR telemetry) ---
+# Catches payload execution after a user interacts with a phishing email —
+# flags suspicious child processes spawned by mail clients/browsers.
+#
+# index=edr parent_process_name IN ("outlook.exe", "chrome.exe", "msedge.exe")
+#   process_name IN ("cmd.exe", "powershell.exe", "wscript.exe", "mshta.exe")
+# | table _time, host, parent_process_name, process_name, command_line

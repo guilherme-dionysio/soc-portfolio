@@ -1,0 +1,35 @@
+``` 
+Detection: Brute Force / Spraying — Failures Followed by Success
+Log source: Windows Security Event Log (EventCode 4624/4625)
+
+Note: TimeWindow_Minutes is calculated AFTER aggregation across the full
+search time range, not a true sliding window. Good enough as a portfolio
+baseline / starting point — for production use, consider a streaming
+approach (e.g. Splunk `streamstats` with a bucketed time window) to avoid
+false negatives when failures and the success attempt fall outside the
+same search execution.
+```
+
+index=security (EventCode=4625 OR EventCode=4624)
+| eval Status=if(EventCode=4625, "Failure", "Success")
+| stats
+    count(eval(Status="Failure")) as FailureCount,
+    count(eval(Status="Success")) as SuccessCount,
+    earliest(_time) as FirstAttempt,
+    latest(_time) as LastAttempt,
+    values(TargetUser) as TargetedUsers
+    by Source_Network_Address
+| where FailureCount >= 10 AND SuccessCount > 0
+| eval TimeWindow_Minutes = round((LastAttempt - FirstAttempt) / 60, 2)
+| fieldformat FirstAttempt=strftime(FirstAttempt, "%Y-%m-%d %H:%M:%S")
+| fieldformat LastAttempt=strftime(LastAttempt, "%Y-%m-%d %H:%M:%S")
+| table Source_Network_Address, TargetedUsers, FailureCount, SuccessCount, TimeWindow_Minutes
+
+# --- Password Spraying variant ---
+# Same log sources, flip the aggregation: look for ONE source IP hitting MANY
+# distinct usernames with low attempts per user (avoids lockout thresholds).
+#
+# index=security EventCode=4625
+# | stats count as FailureCount, dc(TargetUser) as DistinctUsersTargeted by Source_Network_Address
+# | where DistinctUsersTargeted > 20 AND FailureCount < (DistinctUsersTargeted * 3)
+# | table Source_Network_Address, DistinctUsersTargeted, FailureCount

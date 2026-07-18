@@ -1,0 +1,35 @@
+title: SSH Brute Force Attack Detection
+id: 5f3c1a2b-4e7d-4f8a-9b2c-3d6e1f0a5c8d
+status: stable
+description: Detects multiple failed SSH authentication attempts from a single source IP, indicating a potential brute force attack.
+references:
+    - https://attack.mitre.org/techniques/T1110/001/
+    - https://www.fail2ban.org/wiki/index.php/Main_Page
+author: Guilherme Dionysio
+date: 2025-10-20
+modified: 2026-03-05
+tags:
+    - attack.credential_access
+    - attack.t1110.001
+    - attack.initial_access
+logsource:
+    product: linux
+    service: auth
+detection:
+    selection:
+        process: sshd
+        message|contains:
+            - 'Failed password'
+            - 'Invalid user'
+            - 'authentication failure'
+    condition: selection | count() by src_ip > 5
+    timeframe: 1m
+falsepositives:
+    - Legitimate users mistyping passwords repeatedly
+    - Automated scripts with misconfigured credentials
+level: medium
+fields:
+    - src_ip
+    - user
+    - process
+    - message
